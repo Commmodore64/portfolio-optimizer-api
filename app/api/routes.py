@@ -23,7 +23,11 @@ def health() -> dict[str, str]:
 @router.post(
     "/optimize-portfolio",
     response_model=OptimizePortfolioResponse,
-    responses={400: {"model": ErrorResponse}, 413: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    responses={
+        400: {"model": ErrorResponse, "description": "The CSV cannot be used."},
+        413: {"model": ErrorResponse, "description": "The file is too large."},
+        422: {"model": ErrorResponse, "description": "Invalid or infeasible constraints."},
+    },
     tags=["portfolio"],
     summary="Max-return portfolio under a volatility cap",
 )
@@ -39,5 +43,5 @@ async def optimize_portfolio(
         raise HTTPException(status_code=413, detail=f"File larger than {settings.max_upload_bytes} bytes.")
 
     # CPU-bound work runs off the event loop.
-    portfolio = await run_in_threadpool(service.optimize_from_csv, content, risk_level, max_weight)
+    portfolio = await run_in_threadpool(service.optimize, content, risk_level, max_weight)
     return OptimizePortfolioResponse(optimal_portfolio=portfolio.weights)

@@ -16,6 +16,7 @@ def test_returns_portfolio_with_the_expected_shape(client: TestClient, sample_cs
     assert len(portfolio) == 12
     assert abs(sum(portfolio.values()) - 1) < 1e-4
     assert all(0 <= w <= 0.15 + 1e-6 for w in portfolio.values())
+    assert response.headers["content-type"] == "application/json"
 
 
 def test_example_from_the_statement(client: TestClient, sample_csv_bytes: bytes) -> None:
@@ -52,3 +53,20 @@ def test_missing_file_returns_422(client: TestClient) -> None:
 
 def test_health(client: TestClient) -> None:
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_file_too_large_returns_413(client: TestClient) -> None:
+    from app.api.dependencies import get_settings
+    from app.config import Settings
+
+    client.app.dependency_overrides[get_settings] = lambda: Settings(max_upload_bytes=10)
+    try:
+        assert _post(client, b",A\n2024-01-01,0.01\n" * 5).status_code == 413
+    finally:
+        client.app.dependency_overrides.clear()
+
+
+def test_root_redirects_to_docs(client: TestClient) -> None:
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code in (307, 308)
+    assert response.headers["location"] == "/docs"

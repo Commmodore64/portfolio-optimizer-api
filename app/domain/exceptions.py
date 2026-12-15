@@ -1,4 +1,4 @@
-"""Domain errors. The API layer maps each one to an HTTP status."""
+"""Domain errors. The API layer maps each one to an HTTP status in a single place."""
 
 
 class PortfolioError(Exception):
@@ -6,11 +6,15 @@ class PortfolioError(Exception):
 
 
 class InvalidReturnsDataError(PortfolioError):
-    """The returns matrix cannot be used (empty, too short, non numeric...)."""
+    """The returns data cannot be used (empty, too short, non numeric...)."""
+
+
+class InvalidConstraintsError(PortfolioError):
+    """A constraint value is out of its valid range (e.g. negative risk)."""
 
 
 class InfeasibleConstraintsError(PortfolioError):
-    """No portfolio satisfies the requested constraints."""
+    """The constraints are valid one by one, but no portfolio satisfies all of them."""
 
 
 class OptimizationFailedError(PortfolioError):

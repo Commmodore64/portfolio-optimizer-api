@@ -24,6 +24,17 @@ from app.domain.models import ReturnsMatrix
 _DATE_HEADERS = {"", "date", "dates", "fecha", "fechas", "index", "unnamed: 0"}
 
 
+class CsvReturnsParser:
+    """Adapter that implements the service's ReturnsParser port for CSV files."""
+
+    def __init__(self, *, min_observations: int, max_assets: int) -> None:
+        self._min_observations = min_observations
+        self._max_assets = max_assets
+
+    def parse(self, content: bytes) -> ReturnsMatrix:
+        return parse_returns_csv(content, min_observations=self._min_observations, max_assets=self._max_assets)
+
+
 def parse_returns_csv(content: bytes, *, min_observations: int, max_assets: int) -> ReturnsMatrix:
     text = _decode(content)
     rows = [row for row in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in row)]

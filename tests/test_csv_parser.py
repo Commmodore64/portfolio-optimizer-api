@@ -41,3 +41,33 @@ def test_rejects_duplicate_tickers() -> None:
 def test_rejects_empty_file() -> None:
     with pytest.raises(InvalidReturnsDataError):
         parse_returns_csv(b"", min_observations=1, max_assets=10)
+
+
+def test_drops_dates_where_any_asset_is_missing() -> None:
+    lines = [",A,B"] + [f"2024-01-{i:02d},0.01,{'' if i == 3 else '0.02'}" for i in range(1, 6)]
+    matrix = parse_returns_csv("\n".join(lines).encode(), min_observations=1, max_assets=10)
+    assert matrix.n_observations == 4
+
+
+def test_rejects_prices_instead_of_returns() -> None:
+    prices = 100 + np.random.default_rng(0).normal(0, 1, (40, 2))
+    with pytest.raises(InvalidReturnsDataError, match="prices"):
+        parse_returns_csv(make_csv(prices, ["A", "B"]), min_observations=30, max_assets=10)
+
+
+def test_rejects_return_below_minus_one() -> None:
+    data = np.full((40, 2), 0.01)
+    data[5, 0] = -1.5
+    with pytest.raises(InvalidReturnsDataError, match="-100"):
+        parse_returns_csv(make_csv(data, ["A", "B"]), min_observations=30, max_assets=10)
+
+
+def test_rejects_too_many_assets() -> None:
+    data = np.random.default_rng(0).normal(0, 0.01, (40, 3))
+    with pytest.raises(InvalidReturnsDataError, match="Too many assets"):
+        parse_returns_csv(make_csv(data, ["A", "B", "C"]), min_observations=30, max_assets=2)
+
+
+def test_rejects_non_utf8_file() -> None:
+    with pytest.raises(InvalidReturnsDataError, match="UTF-8"):
+        parse_returns_csv(b"\xff\xfe\x00bad", min_observations=1, max_assets=10)

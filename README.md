@@ -34,9 +34,9 @@ Los pesos devueltos son ≥ 0 (sin ventas cortas), ≤ `max_weight` y suman 1.
 
 | Código | Cuándo |
 |---|---|
-| `400` | El CSV no se puede usar: valores no numéricos, tickers repetidos, menos de 30 fechas con datos completos. |
+| `400` | El CSV no se puede usar: no es UTF-8, valores no numéricos, tickers repetidos, más de 500 activos, un retorno menor a -100 %, valores que parecen precios en vez de retornos, o menos de 30 fechas con datos completos. |
 | `413` | Archivo mayor a 5 MB. |
-| `422` | Parámetros inválidos, o restricciones imposibles: `max_weight × n_activos < 1`, o `risk_level` menor que la volatilidad mínima alcanzable (el mensaje dice cuál es). |
+| `422` | Parámetros inválidos (`risk_level ≤ 0`, `max_weight` fuera de (0, 1], NaN o infinito), o restricciones imposibles: `max_weight × n_activos < 1`, o `risk_level` menor que la volatilidad mínima alcanzable (el mensaje dice cuál es). |
 
 ## Método de optimización y por qué
 
@@ -56,9 +56,10 @@ sujeto a     √(wᵀΣw) ≤ risk_level
 ### Decisiones para que sea robusto
 
 1. **Covarianza con *shrinkage* de Ledoit-Wolf** en vez de la muestral. Con pocas fechas por activo la covarianza muestral es ruidosa y produce pesos inestables; Ledoit-Wolf la acerca a una matriz bien condicionada.
-2. **Dos pasos con SLSQP (scipy):** primero el portafolio de mínima varianza con las mismas cotas. Si su volatilidad ya supera `risk_level`, la solicitud es imposible y se responde `422` con la volatilidad mínima alcanzable. Si no, ese portafolio es el punto de partida factible para maximizar el retorno.
-3. **Fechas incompletas:** se descartan las filas con algún valor vacío (por ejemplo la primera fila del archivo de ejemplo), así todos los activos se miden en las mismas fechas.
-4. **Anualización** con 252 días hábiles (configurable por variable de entorno).
+2. **Tres pasos, del más barato al más caro:** (a) si el portafolio de máximo retorno sin tope de riesgo (ordenar por retorno y llenar hasta `max_weight`, solución exacta del problema lineal) ya cumple `risk_level`, se devuelve tal cual, sin optimizador numérico. (b) Si no, se calcula el portafolio de mínima varianza con SLSQP; si su volatilidad supera `risk_level`, la solicitud es imposible y se responde `422` con la volatilidad mínima. (c) Si es posible, SLSQP maximiza el retorno con el tope de riesgo, partiendo del de mínima varianza (un punto factible), lo que hace la convergencia estable.
+3. **Pesos limpios:** se eliminan restos numéricos del solver (< 1e-8) y, al redondear a 6 decimales, el residuo se asigna al peso mayor para que la suma sea exactamente 1.
+4. **Fechas incompletas:** se descartan las filas con algún valor vacío (por ejemplo la primera fila del archivo de ejemplo), así todos los activos se miden en las mismas fechas.
+5. **Anualización** con 252 días hábiles (configurable por variable de entorno).
 
 ### Limitaciones conocidas
 
@@ -81,7 +82,9 @@ app/
 └── infrastructure/csv_returns_parser.py  # Adaptador CSV → ReturnsMatrix
 ```
 
-- Las dependencias apuntan hacia el dominio: `api → services → domain`, e `infrastructure → domain`. El dominio no conoce FastAPI.
+- Las dependencias apuntan hacia el dominio: `api → services → domain`, e `infrastructure → domain`. El dominio no conoce FastAPI ni el formato CSV.
+- El servicio depende de dos puertos (`Protocol`): `ReturnsParser` y `PortfolioOptimizer`. Las implementaciones concretas se conectan en un solo lugar, `api/dependencies.py` (composition root), y las pruebas del servicio usan dobles falsos sin tocar archivos ni scipy.
+- Los value objects validan sus invariantes al construirse (pesos, restricciones, matriz de retornos), así ningún dato inválido llega al optimizador.
 - El optimizador está detrás del `Protocol PortfolioOptimizer`: agregar CVaR o Black-Litterman es otra clase, sin tocar la API.
 - Los errores de dominio se traducen a HTTP en un solo lugar (`api/errors.py`).
 - El cálculo (CPU) corre fuera del event loop con `run_in_threadpool`.
@@ -92,8 +95,8 @@ app/
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.main:app --reload       # http://127.0.0.1:8000/docs
-pytest                              # 27 pruebas: parser, optimizador y API
-ruff check . && ruff format --check .
+pytest                              # 43 pruebas: parser, optimizador, servicio y API
+ruff check . && ruff format --check . && mypy app
 ```
 
 `data/sample_returns.csv` es **sintético** (mismo formato y tickers que el ejemplo del enunciado), generado con `scripts/generate_sample_returns.py`. No son datos reales de mercado.

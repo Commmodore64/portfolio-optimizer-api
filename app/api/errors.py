@@ -1,26 +1,34 @@
-"""Map domain errors to HTTP responses."""
+"""Map domain errors to HTTP responses, in one place."""
 
 from __future__ import annotations
+
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.domain.exceptions import (
     InfeasibleConstraintsError,
+    InvalidConstraintsError,
     InvalidReturnsDataError,
     OptimizationFailedError,
+    PortfolioError,
 )
+
+logger = logging.getLogger(__name__)
+
+_STATUS_BY_ERROR: dict[type[PortfolioError], int] = {
+    InvalidReturnsDataError: 400,
+    InvalidConstraintsError: 422,
+    InfeasibleConstraintsError: 422,
+    OptimizationFailedError: 500,
+}
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    @app.exception_handler(InvalidReturnsDataError)
-    async def _invalid_data(_: Request, exc: InvalidReturnsDataError) -> JSONResponse:
-        return JSONResponse(status_code=400, content={"detail": str(exc)})
-
-    @app.exception_handler(InfeasibleConstraintsError)
-    async def _infeasible(_: Request, exc: InfeasibleConstraintsError) -> JSONResponse:
-        return JSONResponse(status_code=422, content={"detail": str(exc)})
-
-    @app.exception_handler(OptimizationFailedError)
-    async def _solver(_: Request, exc: OptimizationFailedError) -> JSONResponse:
-        return JSONResponse(status_code=500, content={"detail": str(exc)})
+    @app.exception_handler(PortfolioError)
+    async def _handle_portfolio_error(_: Request, exc: PortfolioError) -> JSONResponse:
+        status = _STATUS_BY_ERROR.get(type(exc), 500)
+        if status >= 500:
+            logger.error("Portfolio optimization failed: %s", exc)
+        return JSONResponse(status_code=status, content={"detail": str(exc)})
