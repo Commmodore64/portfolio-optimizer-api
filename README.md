@@ -2,13 +2,13 @@
 
 Servicio REST en Python que recibe retornos diarios de un universo de activos y devuelve el portafolio óptimo según un nivel máximo de riesgo y un peso máximo por activo.
 
-- **URL pública:** `__VERCEL_URL__`
-- **Documentación interactiva (Swagger):** `__VERCEL_URL__/docs`
+- **URL pública:** `https://portfolio-optimizer-api-alpha.vercel.app`
+- **Documentación interactiva (Swagger):** `https://portfolio-optimizer-api-alpha.vercel.app/docs`
 
 ## Uso
 
 ```bash
-curl -X POST __VERCEL_URL__/optimize-portfolio \
+curl -X POST https://portfolio-optimizer-api-alpha.vercel.app/optimize-portfolio \
   -H "Content-Type: multipart/form-data" \
   -F "file=@data/sample_returns.csv" \
   -F "risk_level=0.15" \
@@ -16,7 +16,10 @@ curl -X POST __VERCEL_URL__/optimize-portfolio \
 ```
 
 ```json
-{ "optimal_portfolio": { "SPY US Equity": 0.1, "QQQM US Equity": 0.15, "...": 0.0 } }
+{ "optimal_portfolio": { "SPY US Equity": 0.1, "FTEC US Equity": 0.0, "KOMP US Equity": 0.0,
+  "QQQM US Equity": 0.15, "SOXX US Equity": 0.0, "FLCH US Equity": 0.0, "VUG US Equity": 0.15,
+  "IAUM US Equity": 0.15, "FLIN US Equity": 0.15, "XLY US Equity": 0.0, "BIL US Equity": 0.15,
+  "CEMB US Equity": 0.15 } }
 ```
 
 | Parámetro | Tipo | Significado |
